@@ -4,7 +4,7 @@ The Mogul Clip browser extension's popup (`~/code/mogul/clip`), rebuilt with Com
 It clips a page into Mogul as a note on your account: a title, a URL, the note text, and what to attach it to (your account, a podcast episode, or a blog post).
 
 * The look is the extension's: the studio's day palette, Space Grotesk and IBM Plex (converted to TTF in `shared/src/commonMain/composeResources/font`), and the same three attach-to icons.
-* The behavior is the extension's too: one page, one note (a page clipped before reopens its note), highlighted text appended to the note, a lone podcast or blog picked for you, episodes and posts newest first, and Cmd/Ctrl+Enter to save.
+* The behavior is the extension's too: one note per page for each thing it's noted on (a page clipped before reopens its newest note, picking something that already has the page's note opens that note, and picking something that doesn't makes a new one), highlighted text appended to the note, a lone podcast or blog picked for you, episodes and posts newest first, and Cmd/Ctrl+Enter to save.
 * On Android, the app is a share target: share a page from a browser and it fills in the title, URL, and any highlighted text, then closes once it's saved.
 * On iOS, the share extension (`iosApp/ShareExtension`) does the same: "Clip to Mogul" in the share sheet shows the clip screen over the app you shared from.
   It shares the app's login through a keychain access group (`iosApp/Configuration/Mogul.entitlements`), so you sign in once, in either.

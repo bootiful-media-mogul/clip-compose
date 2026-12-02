@@ -33,7 +33,7 @@ private const val SEARCH_PAUSE = 300L
 data class ClipState(
     val screen: Screen = Screen.LOADING,
     val mogul: Mogul? = null,
-    val existing: Note? = null, // the note already clipped for this page, if any
+    val notes: List<Note> = emptyList(), // this page's notes, wherever they're attached, newest first
     val title: String = "",
     val url: String = "",
     val note: String = "",
@@ -43,6 +43,15 @@ data class ClipState(
     val savedMessage: String = "",
     val error: String? = null,
 ) {
+    // a page has at most one note on each thing it's noted on: this is the one on what's
+    // picked now, if there is one. saving updates it; otherwise saving makes a new note
+    val existing: Note?
+        get() {
+            val mogul = this.mogul ?: return null
+            val target = attachTarget(this.attach, mogul) as? Target.To ?: return null
+            return this.notes.firstOrNull { it.type == target.type && it.notableId == target.id }
+        }
+
     val panelTitle: String get() = if (this.existing != null) "Your note on this page" else "Clip this page"
 
     val saveLabel: String
@@ -108,17 +117,17 @@ class ClipViewModel(private val client: MogulClient, private val page: Page) : V
     }
 
     fun attachKind(kind: AttachKind) {
-        this.state.update { it.copy(error = null, attach = it.attach.copy(kind = kind)) }
+        this.retarget { it.copy(error = null, attach = it.attach.copy(kind = kind)) }
         this.showAttachment()
     }
 
     fun attachParent(id: Int?) {
-        this.state.update { it.copy(error = null, attach = it.attach.withPick(Pick(parentId = id))) }
+        this.retarget { it.copy(error = null, attach = it.attach.withPick(Pick(parentId = id))) }
         this.showAttachment()
     }
 
     // null is "the whole podcast"
-    fun attachChild(id: Int?) = this.state.update {
+    fun attachChild(id: Int?) = this.retarget {
         it.copy(
             error = null,
             attach = it.attach.withPick(it.attach.pick.copy(childId = id, wholeParent = id == null)),
@@ -146,20 +155,31 @@ class ClipViewModel(private val client: MogulClient, private val page: Page) : V
         }
     }
 
-    // one page, one note: if this page was clipped before, reopen that note rather than
-    // starting another. the newest wins if there happen to be several
+    // changes what the note goes on. a page has one note per thing it's noted on, so moving
+    // to something that already has this page's note opens that note. moving to something
+    // that doesn't keeps what's in the form: saving makes a new note there, and leaves the
+    // note that was open where it was
+    private fun retarget(change: (ClipState) -> ClipState) = this.state.update { before ->
+        val after = change(before)
+        val existing = after.existing
+        if (existing == null || existing.id == before.existing?.id) after
+        else after.withNote(existing)
+    }
+
+    private fun ClipState.withNote(note: Note) = this.copy(
+        title = note.title.orEmpty(),
+        url = note.url.orEmpty(),
+        note = appendSelection(note.note.orEmpty(), page.selection),
+    )
+
+    // if this page was clipped before, reopen its newest note, on whatever that's attached to
     private suspend fun fillForm() {
-        val existing = if (isWebUrl(this.page.url)) this.client.notesForUrl(this.page.url).firstOrNull() else null
-        val attach = if (existing != null) this.attachmentOf(existing) else Attach()
+        val notes = if (isWebUrl(this.page.url)) this.client.notesForUrl(this.page.url) else emptyList()
+        val newest = notes.firstOrNull()
+        val attach = if (newest != null) this.attachmentOf(newest) else Attach()
         this.state.update {
-            if (existing != null) it.copy(
-                existing = existing,
-                title = existing.title.orEmpty(),
-                url = existing.url.orEmpty(),
-                note = appendSelection(existing.note.orEmpty(), this.page.selection),
-                attach = attach,
-                screen = Screen.FORM,
-            ) else it.copy(
+            if (newest != null) it.copy(notes = notes, attach = attach, screen = Screen.FORM).withNote(newest)
+            else it.copy(
                 title = this.page.title,
                 url = if (isWebUrl(this.page.url)) this.page.url else "",
                 note = this.page.selection,
@@ -184,8 +204,8 @@ class ClipViewModel(private val client: MogulClient, private val page: Page) : V
         this.lists[key] ?: load().also { this.lists[key] = it }
 
     private suspend fun newest(spec: AttachSpec, parentId: Int): List<Notable> = when (spec) {
-        AttachSpec.PODCASTS -> cached("podcasts:$parentId") { client.podcastEpisodes(parentId, limit = PAGE) }
-        AttachSpec.BLOGS -> cached("blogs:$parentId") { client.blogPosts(parentId, limit = PAGE) }
+        AttachSpec.PODCASTS -> cached("podcasts:$parentId") { client.podcastEpisodes(parentId, first = PAGE) }
+        AttachSpec.BLOGS -> cached("blogs:$parentId") { client.blogPosts(parentId, first = PAGE) }
     }.newestFirst()
 
     // loads what the attach-to dropdowns list for the chosen kind
@@ -204,7 +224,7 @@ class ClipViewModel(private val client: MogulClient, private val page: Page) : V
                 var pick = state.value.attach.pick
                 if (pick.parentId == null && parents.size == 1) {
                     pick = pick.copy(parentId = parents.single().id)
-                    state.update { it.copy(attach = it.attach.withPick(pick)) }
+                    retarget { it.copy(attach = it.attach.withPick(pick)) }
                 }
                 state.update { it.copy(choices = AttachChoices(parents)) }
                 val parentId = pick.parentId ?: return@guarded

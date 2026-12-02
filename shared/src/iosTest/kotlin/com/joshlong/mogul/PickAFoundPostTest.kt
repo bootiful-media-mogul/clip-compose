@@ -25,12 +25,12 @@ class PickAFoundPostTest {
         override suspend fun me() = Mogul(7, "Josh")
         override suspend fun notesForUrl(url: String) = emptyList<Note>()
         override suspend fun podcasts() = emptyList<Notable>()
-        override suspend fun podcastEpisodes(podcastId: Int, limit: Int?) = emptyList<Notable>()
+        override suspend fun podcastEpisodes(podcastId: Int, first: Int) = emptyList<Notable>()
         override suspend fun searchEpisodes(podcastId: Int, query: String) = emptyList<Notable>()
         override suspend fun podcastEpisode(episodeId: Int) = error("no episodes")
         override suspend fun podcastOfEpisode(episodeId: Int) = error("no episodes")
         override suspend fun blogs() = listOf(Notable(1, "spring.io"), Notable(2, "joshlong.com"))
-        override suspend fun blogPosts(blogId: Int, limit: Int?) = this.posts.newest(limit)
+        override suspend fun blogPosts(blogId: Int, first: Int) = this.posts.newest(first)
         override suspend fun searchPosts(blogId: Int, query: String) = this.posts.found(query)
         override suspend fun blogPost(postId: Int) = this.posts.first { it.id == postId }
         override suspend fun blogOfPost(postId: Int) = 1

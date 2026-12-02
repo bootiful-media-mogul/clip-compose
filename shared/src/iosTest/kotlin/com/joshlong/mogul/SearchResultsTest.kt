@@ -37,7 +37,7 @@ class SearchResultsTest {
         override suspend fun me() = Mogul(7, "Josh")
         override suspend fun notesForUrl(url: String) = emptyList<Note>()
         override suspend fun podcasts() = listOf(Notable(1, "A Bootiful Podcast"), Notable(18, "Another"))
-        override suspend fun podcastEpisodes(podcastId: Int, limit: Int?) = this.newest
+        override suspend fun podcastEpisodes(podcastId: Int, first: Int) = this.newest
         override suspend fun searchEpisodes(podcastId: Int, query: String): List<Notable> {
             this.searches += query
             delay(200)
@@ -46,7 +46,7 @@ class SearchResultsTest {
         override suspend fun podcastEpisode(episodeId: Int) = error("no")
         override suspend fun podcastOfEpisode(episodeId: Int) = 1
         override suspend fun blogs() = emptyList<Notable>()
-        override suspend fun blogPosts(blogId: Int, limit: Int?) = emptyList<Notable>()
+        override suspend fun blogPosts(blogId: Int, first: Int) = emptyList<Notable>()
         override suspend fun searchPosts(blogId: Int, query: String) = emptyList<Notable>()
         override suspend fun blogPost(postId: Int) = error("no")
         override suspend fun blogOfPost(postId: Int) = 1

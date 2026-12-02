@@ -111,7 +111,7 @@ class GraphqlMogulClientTest {
     @Test
     fun graphqlErrorsShowAsTheirMessages() = runTest {
         val client = client { json("""{"errors":[{"message":"no such podcast"},{"message":"try again"}],"data":null}""") }
-        val e = assertFailsWith<IllegalStateException> { client.podcastEpisodes(3) }
+        val e = assertFailsWith<IllegalStateException> { client.podcastEpisodes(3, 100) }
         assertEquals("no such podcast; try again", e.message)
     }
 
@@ -121,28 +121,26 @@ class GraphqlMogulClientTest {
             val query = request.graphql()["query"]!!.jsonPrimitive.content
             when {
                 "notesForUrl" in query -> json("""{"data":{"notesForUrl":[{"id":4,"title":"t","note":"n","url":"https://spring.io","created":"2026-11-01T00:00:00Z","type":"episode","notableId":11}]}}""")
-                else -> json("""{"data":{"podcastEpisodesByPodcast":[{"id":11,"title":"one","created":"2026-11-01T00:00:00Z"},null]}}""")
+                else -> json("""{"data":{"podcastEpisodesByPodcast":{"edges":[{"node":{"id":11,"title":"one","created":"2026-11-01T00:00:00Z"}}]}}}""")
             }
         }
         assertEquals(listOf(Note(4, "t", "n", "https://spring.io", "2026-11-01T00:00:00Z", "episode", 11)), client.notesForUrl("https://spring.io"))
-        assertEquals(listOf(Notable(11, "one", "2026-11-01T00:00:00Z")), client.podcastEpisodes(1))
+        assertEquals(listOf(Notable(11, "one", "2026-11-01T00:00:00Z")), client.podcastEpisodes(1, 100))
     }
 
     @Test
     fun asksForAPageOfTheNewestPosts() = runTest {
-        val client = client { json("""{"data":{"blogPostsByBlog":[{"id":21,"title":"spring boot","created":"2026-11-01T00:00:00Z"}]}}""") }
+        val client = client { json("""{"data":{"blogPostsByBlog":{"edges":[{"cursor":"c","node":{"id":21,"title":"spring boot","created":"2026-11-01T00:00:00Z"}}]}}}""") }
         assertEquals(listOf(Notable(21, "spring boot", "2026-11-01T00:00:00Z")), client.blogPosts(1, 100))
         val variables = this@GraphqlMogulClientTest.requests.single().graphql()["variables"]!!.jsonObject
         assertEquals(1, variables["id"]!!.jsonPrimitive.int)
-        assertEquals(100, variables["limit"]!!.jsonPrimitive.int)
+        assertEquals(100, variables["first"]!!.jsonPrimitive.int)
     }
 
     @Test
-    fun withNoLimitItAsksForEveryPost() = runTest {
-        val client = client { json("""{"data":{"blogPostsByBlog":[]}}""") }
-        client.blogPosts(1)
-        val variables = this@GraphqlMogulClientTest.requests.single().graphql()["variables"]!!.jsonObject
-        assertEquals("null", variables["limit"].toString())
+    fun anEmptyPageIsNoPosts() = runTest {
+        val client = client { json("""{"data":{"blogPostsByBlog":{"edges":[],"pageInfo":{"hasNextPage":false}}}}""") }
+        assertEquals(emptyList(), client.blogPosts(1, 100))
     }
 
     @Test

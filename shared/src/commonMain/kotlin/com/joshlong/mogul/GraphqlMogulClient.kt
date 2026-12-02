@@ -80,11 +80,11 @@ internal class GraphqlMogulClient(
     override suspend fun podcasts() =
         this.graphql("query { podcasts { id title } }")["podcasts"].notables()
 
-    override suspend fun podcastEpisodes(podcastId: Int, limit: Int?) =
+    override suspend fun podcastEpisodes(podcastId: Int, first: Int) =
         this.graphql(
-            "query (\$id: Int, \$limit: Int) { podcastEpisodesByPodcast(podcastId: \$id, limit: \$limit) { id title created } }",
-            mapOf("id" to podcastId, "limit" to limit),
-        )["podcastEpisodesByPodcast"].notables()
+            "query (\$id: Int, \$first: Int) { podcastEpisodesByPodcast(podcastId: \$id, first: \$first) { edges { node { id title created } } } }",
+            mapOf("id" to podcastId, "first" to first),
+        )["podcastEpisodesByPodcast"].nodes()
 
     // an episode is found by its segments (their transcripts, and its title)
     override suspend fun searchEpisodes(podcastId: Int, query: String) =
@@ -105,11 +105,11 @@ internal class GraphqlMogulClient(
     override suspend fun blogs() =
         this.graphql("query { blogs { id title } }")["blogs"].notables()
 
-    override suspend fun blogPosts(blogId: Int, limit: Int?) =
+    override suspend fun blogPosts(blogId: Int, first: Int) =
         this.graphql(
-            "query (\$id: Int, \$limit: Int) { blogPostsByBlog(blogId: \$id, limit: \$limit) { id title created } }",
-            mapOf("id" to blogId, "limit" to limit),
-        )["blogPostsByBlog"].notables()
+            "query (\$id: Int, \$first: Int) { blogPostsByBlog(blogId: \$id, first: \$first) { edges { node { id title created } } } }",
+            mapOf("id" to blogId, "first" to first),
+        )["blogPostsByBlog"].nodes()
 
     override suspend fun searchPosts(blogId: Int, query: String) =
         this.search(query, mapOf("type" to "post", "blogId" to blogId))
@@ -223,6 +223,9 @@ private fun JsonElement?.list(): List<JsonObject> =
     this?.takeIf { it !is JsonNull }?.jsonArray?.filter { it !is JsonNull }?.map { it.jsonObject }.orEmpty()
 
 private fun JsonElement?.notables(): List<Notable> = this.list().map { it.notable() }
+
+// a page of one of mogul's lists (a *Connection): its rows are the edges' nodes
+private fun JsonElement?.nodes(): List<Notable> = this.obj()["edges"].list().map { it["node"].obj().notable() }
 
 private fun JsonObject.notable(): Notable = Notable(this.int("id"), this.string("title"), this.string("created"))
 

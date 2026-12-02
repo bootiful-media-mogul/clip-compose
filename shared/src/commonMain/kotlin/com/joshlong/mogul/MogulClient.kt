@@ -17,8 +17,8 @@ interface MogulClient {
 
     suspend fun podcasts(): List<Notable>
 
-    // the newest episodes, at most [limit] of them (all of them, for none)
-    suspend fun podcastEpisodes(podcastId: Int, limit: Int? = null): List<Notable>
+    // the newest [first] episodes (at most 100: mogul pages its lists)
+    suspend fun podcastEpisodes(podcastId: Int, first: Int): List<Notable>
 
     // the podcast's episodes that mogul's search finds for [query], best first
     suspend fun searchEpisodes(podcastId: Int, query: String): List<Notable>
@@ -29,8 +29,8 @@ interface MogulClient {
 
     suspend fun blogs(): List<Notable>
 
-    // the newest posts, at most [limit] of them (all of them, for none)
-    suspend fun blogPosts(blogId: Int, limit: Int? = null): List<Notable>
+    // the newest [first] posts (at most 100: mogul pages its lists)
+    suspend fun blogPosts(blogId: Int, first: Int): List<Notable>
 
     // the blog's posts that mogul's search finds for [query], best first
     suspend fun searchPosts(blogId: Int, query: String): List<Notable>
@@ -49,9 +49,8 @@ interface MogulClient {
 
 // an in-memory Mogul, so the screen has something to talk to before there's a way to
 // sign in from outside a browser (personal access tokens in the gateway)
-// what mogul does with a limit, and (roughly) with a search, done in memory
-internal fun List<Notable>.newest(limit: Int?): List<Notable> =
-    this.newestFirst().let { if (limit == null) it else it.take(limit) }
+// what mogul does with a page of the newest, and (roughly) with a search, done in memory
+internal fun List<Notable>.newest(first: Int): List<Notable> = this.newestFirst().take(first)
 
 internal fun List<Notable>.found(query: String): List<Notable> =
     this.map { (it.title ?: "") to it }.matching(query).map { it.second }
@@ -98,8 +97,8 @@ class DemoMogulClient(private var signedIn: Boolean = true) : MogulClient {
 
     override suspend fun podcasts() = call().let { this.podcasts }
 
-    override suspend fun podcastEpisodes(podcastId: Int, limit: Int?) =
-        call().let { this.episodes[podcastId].orEmpty().newest(limit) }
+    override suspend fun podcastEpisodes(podcastId: Int, first: Int) =
+        call().let { this.episodes[podcastId].orEmpty().newest(first) }
 
     override suspend fun searchEpisodes(podcastId: Int, query: String) =
         call().let { this.episodes[podcastId].orEmpty().found(query) }
@@ -111,8 +110,8 @@ class DemoMogulClient(private var signedIn: Boolean = true) : MogulClient {
 
     override suspend fun blogs() = call().let { this.blogs }
 
-    override suspend fun blogPosts(blogId: Int, limit: Int?) =
-        call().let { this.posts[blogId].orEmpty().newest(limit) }
+    override suspend fun blogPosts(blogId: Int, first: Int) =
+        call().let { this.posts[blogId].orEmpty().newest(first) }
 
     override suspend fun searchPosts(blogId: Int, query: String) =
         call().let { this.posts[blogId].orEmpty().found(query) }
