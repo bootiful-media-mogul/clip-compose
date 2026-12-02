@@ -94,9 +94,10 @@ fun App(
     page: Page = Page(),
     client: MogulClient = remember { DemoMogulClient() },
     onFinished: (() -> Unit)? = null,
+    drafts: Drafts = Drafts.None,
 ) {
     MogulTheme {
-        val model = viewModel { ClipViewModel(client, page) }
+        val model = viewModel { ClipViewModel(client, page, drafts) }
         val state by model.ui.collectAsStateWithLifecycle()
         val uris = LocalUriHandler.current
 
@@ -125,7 +126,7 @@ fun App(
                 Panel(state.panelTitle) {
                     when (state.screen) {
                         Screen.LOADING -> Paragraph("Connecting to Mogul…", LocalType.current.body.copy(color = Palette.muted))
-                        Screen.SIGNED_OUT -> SignedOut { model.signIn { uris.openUri(client.studioUrl) } }
+                        Screen.SIGNED_OUT -> SignedOut(client.signInHint) { model.signIn { uris.openUri(client.studioUrl) } }
                         Screen.FORM -> ClipForm(state, model)
                         Screen.SAVED -> Saved(state.savedMessage) { uris.openUri(client.studioUrl) }
                         Screen.NONE -> Unit
@@ -190,11 +191,11 @@ private fun Paragraph(text: String, style: TextStyle = LocalType.current.body) =
     Text(text, Modifier.padding(bottom = Space.gutterHalf), style = style)
 
 @Composable
-private fun SignedOut(signIn: () -> Unit) {
+private fun SignedOut(hint: String, signIn: () -> Unit) {
     Paragraph("Sign in to Mogul to clip this page.")
     PrimaryButton("Sign in", onClick = signIn)
     Spacer(Modifier.size(Space.gutterHalf))
-    Paragraph("You'll sign in to Mogul in your browser, then come right back here.", LocalType.current.small)
+    Paragraph(hint, LocalType.current.small)
 }
 
 @Composable

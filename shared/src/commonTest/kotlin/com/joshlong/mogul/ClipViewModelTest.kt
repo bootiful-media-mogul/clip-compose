@@ -163,4 +163,50 @@ class ClipViewModelTest {
         assertEquals(Pick(parentId = 1, childId = 1_717), model.ui.value.attach.pick)
         assertEquals(1_717, model.ui.value.choices.picked?.id, "the picked post is fetched on its own")
     }
+
+    // the extension's popup closes the moment it loses focus: what was typed comes back
+    private class MapDrafts : Drafts {
+        val values = mutableMapOf<String, String>()
+        override suspend fun load(key: String) = this.values[key]
+        override suspend fun save(key: String, value: String) { this.values[key] = value }
+        override suspend fun clear(key: String) { this.values.remove(key) }
+    }
+
+    @Test
+    fun whatWasTypedComesBackWhenTheScreenDoes() = runTest {
+        val drafts = MapDrafts()
+        val page = Page("A page", "https://spring.io/blog", "the selection")
+        val first = ClipViewModel(ChangingMogul(), page, drafts)
+        first.note(first.ui.value.note + " and my own thoughts")
+        first.attachKind(AttachKind.BLOGS)
+        first.attachParent(1)
+        first.attachChild(21)
+
+        val again = ClipViewModel(ChangingMogul(), page, drafts)
+        assertEquals("the selection and my own thoughts", again.ui.value.note)
+        assertEquals("A page", again.ui.value.title)
+        assertEquals(AttachKind.BLOGS, again.ui.value.attach.kind)
+        assertEquals(Pick(parentId = 1, childId = 21), again.ui.value.attach.pick)
+    }
+
+    @Test
+    fun savingForgetsTheDraft() = runTest {
+        val drafts = MapDrafts()
+        val page = Page("A page", "https://spring.io/blog")
+        val model = ClipViewModel(ChangingMogul(), page, drafts)
+        model.note("worth keeping")
+        assertTrue(drafts.values.isNotEmpty())
+        model.save()
+        assertEquals(Screen.SAVED, model.ui.value.screen)
+        assertTrue(drafts.values.isEmpty())
+        assertEquals("", ClipViewModel(ChangingMogul(), page, drafts).ui.value.note, "no draft: the form starts from the page again")
+    }
+
+    @Test
+    fun aDraftThatCantBeReadIsNoDraft() {
+        assertEquals(null, decodeDraft("not json"))
+        assertEquals(null, decodeDraft(null))
+        val draft = Draft("t", "https://x.test", "n", Attach(AttachKind.PODCASTS).withPick(Pick(3, wholeParent = true)))
+        assertEquals(draft, decodeDraft(draft.encode()))
+    }
 }

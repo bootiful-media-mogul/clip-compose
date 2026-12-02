@@ -26,6 +26,7 @@ import org.publicvalue.multiplatform.oidc.types.AuthCodeRequest
 import org.publicvalue.multiplatform.oidc.types.remote.AccessTokenResponse
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -100,6 +101,29 @@ class GraphqlMogulClientTest {
     fun aRedirectToTheLoginPageMeansSignedOut() = runTest {
         val client = client { respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "/login")) }
         assertFailsWith<SignedOutException> { client.podcasts() }
+    }
+
+    // the browser extension has no token: the studio's session cookie, which the browser
+    // sends, is all it has
+    private fun sessionClient(answer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
+        GraphqlMogulClient(this.config, null, MockEngine { request ->
+            this@GraphqlMogulClientTest.requests += request
+            answer(request)
+        })
+
+    @Test
+    fun withTheSessionCookieItAsksWithoutAToken() = runTest {
+        val client = sessionClient { json("""{"data":{"me":{"id":7,"givenName":"Josh"}}}""") }
+        assertEquals(Mogul(7, "Josh"), client.me())
+        assertEquals(null, this@GraphqlMogulClientTest.requests.single().headers[HttpHeaders.Authorization])
+        assertFalse(client.signIn(), "signing in is the studio's, in a tab")
+    }
+
+    // a redirect the browser was told not to follow comes back opaque, with status 0
+    @Test
+    fun anUnfollowedRedirectMeansSignedOut() = runTest {
+        val client = sessionClient { respond("", HttpStatusCode(0, "")) }
+        assertFailsWith<SignedOutException> { client.me() }
     }
 
     @Test

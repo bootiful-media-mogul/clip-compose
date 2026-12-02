@@ -1,0 +1,11 @@
+/* chrome sizes a popup to its content, and a compose canvas has no size of its own: so
+   the popup is a fixed size, short enough that chrome never cuts it off. the screen
+   scrolls what doesn't fit */
+html, body {
+    width: 400px;
+    height: 500px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: #f3f7fb;
+}

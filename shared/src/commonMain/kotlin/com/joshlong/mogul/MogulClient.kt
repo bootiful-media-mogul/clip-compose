@@ -45,6 +45,9 @@ interface MogulClient {
 
     // a client that can sign in on its own (rather than by sending the user to the studio) does so here
     suspend fun signIn(): Boolean = false
+
+    // what the sign-in screen says happens after "Sign in"
+    val signInHint: String get() = "You'll sign in to Mogul in your browser, then come right back here."
 }
 
 // an in-memory Mogul, so the screen has something to talk to before there's a way to

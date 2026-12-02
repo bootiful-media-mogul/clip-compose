@@ -31,24 +31,32 @@ import org.publicvalue.multiplatform.oidc.ktor.oidcBearer
 import org.publicvalue.multiplatform.oidc.tokenstore.TokenStore
 
 /**
- * Mogul, by way of the gateway's graphql endpoint, with the app's own auth0 token: the
- * same queries and mutations the browser extension sends.
+ * Mogul, by way of the gateway's graphql endpoint. The apps send their own auth0 token
+ * ([auth]); the browser extension has none ([auth] is null) and rides on the studio's
+ * session cookie instead, which [configure] tells the browser's fetch to send.
  */
 @OptIn(ExperimentalOpenIdConnect::class)
 internal class GraphqlMogulClient(
     private val config: MogulConfig,
-    private val auth: MogulAuth,
+    private val auth: MogulAuth?,
     engine: HttpClientEngine? = null,
+    private val configure: HttpClientConfig<*>.() -> Unit = {},
 ) : MogulClient {
 
     override val studioUrl = this.config.server
+
+    // without a token of its own, signing in is signing in to the studio, in a tab: the popup
+    // closes as the tab opens, so there's nothing to come back to but the clip button
+    override val signInHint: String
+        get() = if (this.auth != null) super.signInHint else "Sign in in the tab that opens, then click the clip button again."
 
     private val http: HttpClient = run {
         val setup: HttpClientConfig<*>.() -> Unit = {
             // a request the gateway won't let through is a redirect to the login page.
             // don't follow it: a redirect here just means "not signed in"
             followRedirects = false
-            install(Auth) { oidcBearer(auth.tokens, auth.refreshHandler, auth.oidc) }
+            auth?.let { auth -> install(Auth) { oidcBearer(auth.tokens, auth.refreshHandler, auth.oidc) } }
+            configure()
         }
         if (engine != null) HttpClient(engine, setup) else HttpClient(setup)
     }
@@ -56,14 +64,15 @@ internal class GraphqlMogulClient(
     private var resumed = false
 
     override suspend fun signIn(): Boolean {
-        this.auth.signIn()
+        val auth = this.auth ?: return false // signing in to the studio, in a tab, is the only way
+        auth.signIn()
         return true
     }
 
     override suspend fun me(): Mogul {
         if (!this.resumed) {
             this.resumed = true
-            this.auth.finishInterruptedSignIn()
+            this.auth?.finishInterruptedSignIn()
         }
         val me = this.graphql("query { me { id givenName } }")["me"].obj()
         return Mogul(me.int("id"), me.string("givenName"))
@@ -155,7 +164,7 @@ internal class GraphqlMogulClient(
         )["updateNote"].isTrue()
 
     private suspend fun graphql(query: String, variables: Map<String, Any?> = emptyMap()): JsonObject {
-        if (this.auth.tokens.getAccessToken() == null)
+        if (this.auth != null && this.auth.tokens.getAccessToken() == null)
             throw SignedOutException()
         val body = buildJsonObject {
             put("query", JsonPrimitive(query))
@@ -178,10 +187,11 @@ internal class GraphqlMogulClient(
             throw IllegalStateException("Couldn't reach ${this.config.server}. Is it running?", e)
         }
         val status = response.status
-        if (status == HttpStatusCode.Unauthorized || status == HttpStatusCode.Forbidden || status.value in 300..399) {
+        // a redirect the browser was told not to follow comes back opaque, as status 0
+        if (status == HttpStatusCode.Unauthorized || status == HttpStatusCode.Forbidden || status.value in 300..399 || status.value == 0) {
             val why = response.headers["WWW-Authenticate"] ?: response.headers["Location"] ?: ""
             println("mogul: ${this.config.server} turned the request down: ${status.value} $why")
-            println("mogul: the token sent was ${describe(this.auth.tokens.getAccessToken())}")
+            this.auth?.let { println("mogul: the token sent was ${describe(it.tokens.getAccessToken())}") }
             throw SignedOutException()
         }
         if (!status.isSuccess())
@@ -246,3 +256,10 @@ fun mogulClient(flows: CodeAuthFlowFactory, tokens: TokenStore, server: String =
     val config = mogulConfig.copy(server = server)
     return if (config.signsIn) GraphqlMogulClient(config, MogulAuth(config, flows, tokens)) else DemoMogulClient()
 }
+
+/**
+ * Mogul, signed in to as the studio is: with the gateway's session cookie, which
+ * [configure] has the platform's http engine send. For the browser extension.
+ */
+fun sessionMogulClient(server: String, configure: HttpClientConfig<*>.() -> Unit): MogulClient =
+    GraphqlMogulClient(mogulConfig.copy(server = server), null, configure = configure)

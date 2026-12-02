@@ -63,7 +63,11 @@ data class ClipState(
 }
 
 // the clip popup: saves a page to Mogul as a note on the signed-in mogul
-class ClipViewModel(private val client: MogulClient, private val page: Page) : ViewModel() {
+class ClipViewModel(
+    private val client: MogulClient,
+    private val page: Page,
+    private val drafts: Drafts = Drafts.None,
+) : ViewModel() {
 
     private val state = MutableStateFlow(ClipState())
 
@@ -101,11 +105,25 @@ class ClipViewModel(private val client: MogulClient, private val page: Page) : V
         }
     }
 
-    fun title(value: String) = this.state.update { it.copy(title = value) }
+    fun title(value: String) = this.edit { it.copy(title = value) }
 
-    fun url(value: String) = this.state.update { it.copy(url = value) }
+    fun url(value: String) = this.edit { it.copy(url = value) }
 
-    fun note(value: String) = this.state.update { it.copy(note = value) }
+    fun note(value: String) = this.edit { it.copy(note = value) }
+
+    private fun edit(change: (ClipState) -> ClipState) {
+        this.state.update(change)
+        this.keepDraft()
+    }
+
+    // what's in the form, kept until it's saved, in case the screen goes away first
+    private fun keepDraft() {
+        val s = this.state.value
+        if (s.screen != Screen.FORM)
+            return
+        val draft = Draft(s.title, s.url, s.note, s.attach).encode()
+        this.viewModelScope.launch { drafts.save(draftKey(page), draft) }
+    }
 
     // the popup starts afresh every time it opens; the app's screen lives on in the
     // background, so the podcasts, blogs, episodes, and posts it loaded may be out of date
@@ -118,21 +136,26 @@ class ClipViewModel(private val client: MogulClient, private val page: Page) : V
 
     fun attachKind(kind: AttachKind) {
         this.retarget { it.copy(error = null, attach = it.attach.copy(kind = kind)) }
+        this.keepDraft()
         this.showAttachment()
     }
 
     fun attachParent(id: Int?) {
         this.retarget { it.copy(error = null, attach = it.attach.withPick(Pick(parentId = id))) }
+        this.keepDraft()
         this.showAttachment()
     }
 
     // null is "the whole podcast"
-    fun attachChild(id: Int?) = this.retarget {
-        it.copy(
-            error = null,
-            attach = it.attach.withPick(it.attach.pick.copy(childId = id, wholeParent = id == null)),
-            choices = it.choices.copy(picked = it.choices.children?.firstOrNull { child -> child.id == id }),
-        )
+    fun attachChild(id: Int?) {
+        this.retarget {
+            it.copy(
+                error = null,
+                attach = it.attach.withPick(it.attach.pick.copy(childId = id, wholeParent = id == null)),
+                choices = it.choices.copy(picked = it.choices.children?.firstOrNull { child -> child.id == id }),
+            )
+        }
+        this.keepDraft()
     }
 
     // the episodes or posts mogul's search finds for what's been typed into the dropdown,
@@ -172,13 +195,16 @@ class ClipViewModel(private val client: MogulClient, private val page: Page) : V
         note = appendSelection(note.note.orEmpty(), page.selection),
     )
 
-    // if this page was clipped before, reopen its newest note, on whatever that's attached to
+    // a draft left from before picks up where it left off. otherwise, if this page was
+    // clipped before, reopen its newest note, on whatever that's attached to
     private suspend fun fillForm() {
         val notes = if (isWebUrl(this.page.url)) this.client.notesForUrl(this.page.url) else emptyList()
         val newest = notes.firstOrNull()
-        val attach = if (newest != null) this.attachmentOf(newest) else Attach()
+        val draft = decodeDraft(this.drafts.load(draftKey(this.page)))
+        val attach = draft?.attach ?: if (newest != null) this.attachmentOf(newest) else Attach()
         this.state.update {
-            if (newest != null) it.copy(notes = notes, attach = attach, screen = Screen.FORM).withNote(newest)
+            if (draft != null) it.copy(notes = notes, attach = attach, screen = Screen.FORM, title = draft.title, url = draft.url, note = draft.note)
+            else if (newest != null) it.copy(notes = notes, attach = attach, screen = Screen.FORM).withNote(newest)
             else it.copy(
                 title = this.page.title,
                 url = if (isWebUrl(this.page.url)) this.page.url else "",
@@ -269,6 +295,7 @@ class ClipViewModel(private val client: MogulClient, private val page: Page) : V
                     client.createNote(target.type, target.id, title.ifEmpty { null }, url.ifEmpty { null }, s.note)
                 if (!saved)
                     throw IllegalStateException("Mogul did not save the note.")
+                drafts.clear(draftKey(page))
                 state.update {
                     it.copy(screen = Screen.SAVED, savedMessage = if (existing != null) "Updated your note." else "Saved to your notes.")
                 }
