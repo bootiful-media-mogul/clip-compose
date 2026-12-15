@@ -47,6 +47,19 @@ class SharedCommonTest {
     }
 
     @Test
+    fun newestFirstGoesByPublishedThenCreated() {
+        val sorted = listOf(
+            // written last week, out on the 1st
+            Notable(1, "december 1", "2026-11-24T10:00:00Z", "2026-12-01T09:00:00Z"),
+            // written today, not out yet: goes by when it was written
+            Notable(2, "december 8", "2026-12-02T10:00:00Z"),
+            // written long ago, only out today
+            Notable(3, "old draft", "2026-01-01T10:00:00Z", "2026-12-02T12:00:00Z"),
+        ).newestFirst()
+        assertEquals(listOf(3, 2, 1), sorted.map { it.id })
+    }
+
+    @Test
     fun attachTargets() {
         assertEquals(Target.To("mogul", 7), attachTarget(Attach(), this.mogul))
         val podcasts = Attach(AttachKind.PODCASTS)

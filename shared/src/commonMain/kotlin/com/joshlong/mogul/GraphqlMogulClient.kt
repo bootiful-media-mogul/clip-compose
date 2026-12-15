@@ -116,7 +116,7 @@ internal class GraphqlMogulClient(
 
     override suspend fun blogPosts(blogId: Int, first: Int) =
         this.graphql(
-            "query (\$id: Int, \$first: Int) { blogPostsByBlog(blogId: \$id, first: \$first) { edges { node { id title created } } } }",
+            "query (\$id: Int, \$first: Int) { blogPostsByBlog(blogId: \$id, first: \$first) { edges { node { id title created published } } } }",
             mapOf("id" to blogId, "first" to first),
         )["blogPostsByBlog"].nodes()
 
@@ -133,7 +133,7 @@ internal class GraphqlMogulClient(
 
     override suspend fun blogPost(postId: Int) =
         this.graphql(
-            "query (\$id: Int) { postById(postId: \$id) { id title created } }",
+            "query (\$id: Int) { postById(postId: \$id) { id title created published } }",
             mapOf("id" to postId),
         )["postById"].obj().notable()
 
@@ -237,7 +237,7 @@ private fun JsonElement?.notables(): List<Notable> = this.list().map { it.notabl
 // a page of one of mogul's lists (a *Connection): its rows are the edges' nodes
 private fun JsonElement?.nodes(): List<Notable> = this.obj()["edges"].list().map { it["node"].obj().notable() }
 
-private fun JsonObject.notable(): Notable = Notable(this.int("id"), this.string("title"), this.string("created"))
+private fun JsonObject.notable(): Notable = Notable(this.int("id"), this.string("title"), this.string("created"), this.string("published"))
 
 private fun JsonElement?.isTrue(): Boolean =
     (this as? JsonPrimitive)?.contentOrNull == "true"
