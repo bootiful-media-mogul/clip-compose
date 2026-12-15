@@ -34,8 +34,7 @@ data class Note(
 )
 
 // a podcast, episode, blog, or post: anything that shows up in an attach-to dropdown
-// published is when a post first went out (or is scheduled to); null for anything else
-data class Notable(val id: Int, val title: String?, val created: String? = null, val published: String? = null)
+data class Notable(val id: Int, val title: String?, val created: String? = null)
 
 // what the note goes on. GLOBAL is the mogul itself, the default
 enum class AttachKind { GLOBAL, PODCASTS, BLOGS }
@@ -116,12 +115,10 @@ internal fun <T> List<Pair<String, T>>.matching(query: String): List<Pair<String
     return if (words.isEmpty()) this else filter { (label) -> words.all { label.contains(it, ignoreCase = true) } }
 }
 
-// newest episode or post first, by when it was published (or is scheduled to be), else
-// when it was created: a post written ahead of time and not yet out still sorts by when
-// it was written. compares the moments, not the text, so dates written with different
-// offsets still sort right; the higher id breaks ties and stands in for a missing date.
-// each date is read once, not on every comparison: a blog can have thousands
+// newest episode or post first. compares the moments, not the text, so dates written
+// with different offsets still sort right; the higher id breaks ties and stands in for a
+// missing date. each date is read once, not on every comparison: a blog can have thousands
 internal fun List<Notable>.newestFirst(): List<Notable> =
-    this.map { it to ((it.published ?: it.created)?.let { moment -> runCatching { Instant.parse(moment) }.getOrNull() } ?: Instant.DISTANT_PAST) }
+    this.map { it to (it.created?.let { created -> runCatching { Instant.parse(created) }.getOrNull() } ?: Instant.DISTANT_PAST) }
         .sortedWith(compareByDescending<Pair<Notable, Instant>> { it.second }.thenByDescending { it.first.id })
         .map { it.first }
