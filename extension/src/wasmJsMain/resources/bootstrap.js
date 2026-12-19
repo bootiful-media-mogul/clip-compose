@@ -26,11 +26,28 @@ async function selectedText(tabId) {
     }
 }
 
+// a page with no title of its own gets its address as its tab's title, less the scheme
+// (127.0.0.1:8080/blog/no-title.html). that's no title at all: the clip goes without one,
+// and the mogul writes it one from the clip's text
+function titleOf(tab) {
+    const title = (tab && tab.title || '').trim()
+    return title && bare(title) !== bare(tab.url || '') ? title : ''
+}
+
+function bare(address) {
+    try {
+        address = decodeURI(address)
+    } catch (e) {
+        // not escaped the way an address would be: compare it as it is
+    }
+    return address.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '')
+}
+
 async function start() {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
     globalThis.mogulClip = {
         server: serverFromManifest(),
-        title: tab && tab.title || '',
+        title: titleOf(tab),
         url: tab && tab.url || '',
         selection: tab ? await selectedText(tab.id) : '',
         // the popup closes the moment it loses focus, taking anything typed with it: the

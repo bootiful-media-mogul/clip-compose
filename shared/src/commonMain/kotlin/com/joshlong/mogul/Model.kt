@@ -13,10 +13,17 @@ data class Page(val title: String = "", val url: String = "", val selection: Str
         // text the url, sometimes with highlighted text quoted in front of it
         fun fromShare(subject: String?, text: String?): Page {
             val body = text.orEmpty().trim()
-            val url = URL.find(body)?.value.orEmpty()
+            val title = subject.orEmpty().trim()
+            val url = URL.find(body)?.value ?: URL.matchEntire(title)?.value.orEmpty()
             val selection = body.replace(url, "").trim().removeSurrounding("\"").trim()
-            return Page(title = subject.orEmpty().trim(), url = url, selection = selection)
+            // an app with no title for what it shares often sends its address as the subject.
+            // that's no title: the clip goes without one, and the mogul writes it one later
+            return Page(title = if (bare(title) == bare(url)) "" else title, url = url, selection = selection)
         }
+
+        private fun bare(address: String): String =
+            address.replace(Regex("""^[a-z][a-z0-9+.-]*://""", RegexOption.IGNORE_CASE), "")
+                .removePrefix("www.").removeSuffix("/")
     }
 }
 

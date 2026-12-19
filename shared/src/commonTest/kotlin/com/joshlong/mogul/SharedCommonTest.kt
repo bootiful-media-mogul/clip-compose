@@ -76,6 +76,14 @@ class SharedCommonTest {
     }
 
     @Test
+    fun aSharedAddressIsNoTitle() {
+        assertEquals(Page("", "https://spring.io/blog", ""), Page.fromShare("https://spring.io/blog", "https://spring.io/blog"))
+        assertEquals(Page("", "https://www.spring.io/blog/", ""), Page.fromShare("spring.io/blog", "https://www.spring.io/blog/"))
+        assertEquals(Page("", "https://spring.io/blog", ""), Page.fromShare("https://spring.io/blog", null))
+        assertEquals(Page("spring.io", "https://spring.io/blog", ""), Page.fromShare("spring.io", "https://spring.io/blog"))
+    }
+
+    @Test
     fun shortcuts() {
         assertEquals("⌘+Enter", shortcutFor("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"))
         assertEquals("Ctrl+Enter", shortcutFor("Mozilla/5.0 (X11; Linux x86_64)"))
